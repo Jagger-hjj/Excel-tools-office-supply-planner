@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>办公用品计划汇总工具</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #232736;
+  --border: #2e3345;
+  --border-active: #4a6cf7;
+  --text: #e4e7ef;
+  --text-dim: #8b91a8;
+  --text-muted: #5a6080;
+  --accent: #4a6cf7;
+  --accent-glow: rgba(74,108,247,0.15);
+  --jd: #f59e0b;
+  --jd-bg: rgba(245,158,11,0.08);
+  --nb: #10b981;
+  --nb-bg: rgba(16,185,129,0.08);
+  --danger: #ef4444;
+  --radius: 10px;
+  --font: 'Noto Sans SC', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+html { font-size: 14px; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse 80% 60% at 50% -20%, rgba(74,108,247,0.07), transparent),
+              radial-gradient(ellipse 60% 40% at 80% 100%, rgba(16,185,129,0.04), transparent);
+  pointer-events: none; z-index: 0;
+}
+#app { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 20px 28px 60px; }
+
+/* Header */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 0 14px; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+}
+.header h1 {
+  font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--text), var(--accent));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.header-actions { display: flex; gap: 8px; }
+
+/* Steps Nav */
+.steps-nav {
+  display: flex; gap: 4px; background: var(--surface); border-radius: 12px;
+  padding: 4px; margin-bottom: 24px; border: 1px solid var(--border);
+}
+.step-btn {
+  flex: 1; padding: 10px 16px; border: none; background: transparent;
+  color: var(--text-dim); font-family: var(--font); font-size: 0.9rem;
+  font-weight: 500; border-radius: 8px; cursor: pointer; transition: all 0.2s;
+  display: flex; align-items: center; gap: 8px; justify-content: center;
+}
+.step-btn:hover { color: var(--text); background: var(--surface2); }
+.step-btn.active {
+  background: var(--accent); color: #fff; box-shadow: 0 2px 12px rgba(74,108,247,0.3);
+}
+.step-btn .num {
+  width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 0.75rem; font-weight: 600;
+  background: rgba(255,255,255,0.1); flex-shrink: 0;
+}
+.step-btn.active .num { background: rgba(255,255,255,0.25); }
+.step-panel { display: none; animation: fadeIn 0.25s ease; }
+.step-panel.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Buttons */
+.btn {
+  padding: 8px 18px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface2); color: var(--text); font-family: var(--font);
+  font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all 0.15s;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); background: var(--accent-glow); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: #5b7af8; box-shadow: 0 2px 12px rgba(74,108,247,0.3); }
+.btn-jd { background: var(--jd-bg); border-color: var(--jd); color: var(--jd); }
+.btn-jd:hover { background: rgba(245,158,11,0.18); }
+.btn-nb { background: var(--nb-bg); border-color: var(--nb); color: var(--nb); }
+.btn-nb:hover { background: rgba(16,185,129,0.18); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: rgba(239,68,68,0.1); }
+.btn-sm { padding: 5px 12px; font-size: 0.8rem; }
+
+/* Drop Zone */
+.drop-zone {
+  border: 2px dashed var(--border); border-radius: 16px; padding: 48px 24px;
+  text-align: center; cursor: pointer; transition: all 0.25s;
+  background: var(--surface); position: relative; overflow: hidden;
+}
+.drop-zone::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(circle at center, var(--accent-glow), transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent); background: var(--surface2);
+}
+.drop-zone:hover::before, .drop-zone.dragover::before { opacity: 1; }
+.drop-zone .icon { font-size: 2.5rem; margin-bottom: 12px; opacity: 0.6; position: relative; }
+.drop-zone p { color: var(--text-dim); font-size: 0.95rem; position: relative; }
+.drop-zone .hint { font-size: 0.8rem; color: var(--text-muted); margin-top: 6px; position: relative; }
+
+/* File list */
+.file-chips {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px;
+}
+.file-chip {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  font-size: 0.82rem; transition: all 0.15s;
+}
+.file-chip .count { color: var(--accent); font-family: var(--mono); font-weight: 500; }
+.file-chip .remove {
+  width: 18px; height: 18px; border-radius: 50%; border: none;
+  background: rgba(239,68,68,0.15); color: var(--danger); cursor: pointer;
+  font-size: 0.7rem; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.file-chip .remove:hover { background: var(--danger); color: #fff; }
+
+/* Preview table */
+.preview-section { margin-top: 20px; }
+.preview-tabs {
+  display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 0;
+}
+.preview-tab {
+  padding: 8px 16px; border: none; background: transparent;
+  color: var(--text-dim); font-family: var(--font); font-size: 0.82rem;
+  cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s;
+}
+.preview-tab:hover { color: var(--text); }
+.preview-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); margin-top: 12px;
+}
+table {
+  width: 100%; border-collapse: collapse; font-size: 0.82rem;
+}
+thead th {
+  padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-dim);
+  background: var(--surface2); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 2; white-space: nowrap; font-size: 0.78rem;
+  text-transform: uppercase; letter-spacing: 0.04em; cursor: default;
+  user-select: none;
+}
+thead th.sortable { cursor: pointer; }
+thead th.sortable:hover { color: var(--accent); }
+tbody td {
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+tbody tr { transition: background 0.1s; }
+tbody tr:hover { background: rgba(74,108,247,0.04); }
+tbody tr.selected { background: var(--accent-glow); }
+tbody tr.merged-source { opacity: 0.45; text-decoration: line-through; }
+tbody tr:last-child td { border-bottom: none; }
+.table-wrap.scrollable { max-height: 520px; overflow-y: auto; }
+
+/* Editable cells */
+.cell-input {
+  background: transparent; border: 1px solid transparent; color: var(--text);
+  padding: 4px 6px; font-family: var(--mono); font-size: 0.82rem;
+  border-radius: 4px; width: 80px; transition: all 0.15s;
+}
+.cell-input:hover { border-color: var(--border); }
+.cell-input:focus {
+  outline: none; border-color: var(--accent);
+  background: var(--surface2); box-shadow: 0 0 0 2px var(--accent-glow);
+}
+.cell-input.wide { width: 120px; }
+
+/* Checkboxes */
+.chk-wrap { display: flex; justify-content: center; }
+.chk {
+  width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid var(--border);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; background: transparent; color: transparent;
+  font-size: 0.7rem; flex-shrink: 0;
+}
+.chk:hover { border-color: var(--text-dim); }
+.chk.checked { border-color: var(--accent); background: var(--accent); color: #fff; }
+.chk.checked-jd { border-color: var(--jd); background: var(--jd); color: #fff; }
+.chk.checked-nb { border-color: var(--nb); background: var(--nb); color: #fff; }
+
+/* Toolbar */
+.toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 0; border-bottom: 1px solid var(--border); margin-bottom: 4px;
+}
+.toolbar .search-box {
+  flex: 1; min-width: 200px; max-width: 320px; padding: 8px 12px 8px 34px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: var(--font); font-size: 0.85rem;
+  transition: border-color 0.15s; position: relative;
+}
+.toolbar .search-box:focus { outline: none; border-color: var(--accent); }
+.search-wrap { position: relative; flex: 1; min-width: 200px; max-width: 320px; }
+.search-wrap::before {
+  content: '⌕'; position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  color: var(--text-muted); font-size: 0.95rem; pointer-events: none;
+}
+.dept-filter {
+  padding: 8px 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-family: var(--font); font-size: 0.85rem;
+}
+.dept-filter:focus { outline: none; border-color: var(--accent); }
+.toolbar .spacer { flex: 1; }
+.toolbar .count-badge {
+  font-size: 0.8rem; color: var(--text-dim); font-family: var(--mono);
+}
+
+/* Export panel */
+.export-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 16px;
+}
+.export-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 28px; transition: all 0.2s;
+}
+.export-card:hover { border-color: var(--border-active); }
+.export-card h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 6px; }
+.export-card .sub { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 18px; }
+.export-card .stat {
+  font-family: var(--mono); font-size: 2rem; font-weight: 700; margin-bottom: 18px;
+}
+.export-card.jd { border-left: 3px solid var(--jd); }
+.export-card.jd .stat { color: var(--jd); }
+.export-card.nb { border-left: 3px solid var(--nb); }
+.export-card.nb .stat { color: var(--nb); }
+.export-all-wrap { margin-top: 20px; text-align: center; }
+
+/* Dept tags */
+.dept-tag {
+  display: inline-block; padding: 2px 8px; border-radius: 4px;
+  background: var(--accent-glow); color: var(--accent); font-size: 0.72rem;
+  font-weight: 500; margin: 1px 2px;
+}
+
+/* Modal */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px); z-index: 100; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  padding: 28px; width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto;
+  animation: fadeIn 0.2s ease;
+}
+.modal h2 { font-size: 1.1rem; margin-bottom: 16px; }
+.modal .rule-list { display: flex; flex-direction: column; gap: 6px; }
+.modal .rule-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--surface2); border-radius: 8px; font-size: 0.85rem;
+}
+.modal .rule-item .keyword { flex: 1; font-weight: 500; }
+.modal .rule-item .channel {
+  font-size: 0.78rem; padding: 2px 10px; border-radius: 4px; font-weight: 500;
+}
+.modal .rule-item .channel.jd { background: var(--jd-bg); color: var(--jd); }
+.modal .rule-item .channel.nb { background: var(--nb-bg); color: var(--nb); }
+
+/* Misc */
+.empty-state {
+  text-align: center; padding: 48px 24px; color: var(--text-muted);
+}
+.empty-state .icon { font-size: 2rem; margin-bottom: 8px; }
+.section-title {
+  font-size: 0.95rem; font-weight: 600; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+.unassigned-badge {
+  background: rgba(239,68,68,0.1); color: var(--danger);
+  padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 500;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Toast */
+.toast-container { position: fixed; top: 20px; right: 20px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  padding: 10px 18px; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; font-size: 0.85rem; animation: slideIn 0.25s ease;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}
+.toast.success { border-color: var(--nb); color: var(--nb); }
+.toast.warning { border-color: var(--jd); color: var(--jd); }
+@keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <h1>办公用品计划汇总工具</h1>
+    <div class="header-actions">
+      <button class="btn btn-sm" onclick="openRulesModal()">关键词规则</button>
+    </div>
+  </div>
+
+  <!-- Steps Nav -->
+  <div class="steps-nav">
+    <button class="step-btn active" onclick="goStep(1)" id="stepBtn1">
+      <span class="num">1</span> 导入文件
+    </button>
+    <button class="step-btn" onclick="goStep(2)" id="stepBtn2">
+      <span class="num">2</span> 审核编辑
+    </button>
+    <button class="step-btn" onclick="goStep(3)" id="stepBtn3">
+      <span class="num">3</span> 导出文件
+    </button>
+  </div>
+
+  <!-- Step 1: Import -->
+  <div class="step-panel active" id="step1">
+    <div class="drop-zone" id="dropZone">
+      <div class="icon">📂</div>
+      <p>拖放 Excel 文件到此处，或点击选择文件</p>
+      <div class="hint">支持 .xlsx / .xls 格式，可同时导入多个部门文件</div>
+      <input type="file" id="fileInput" multiple accept=".xlsx,.xls" style="display:none">
+    </div>
+    <div class="file-chips" id="fileChips"></div>
+    <div class="preview-section" id="previewSection" style="display:none">
+      <div class="section-title">文件预览</div>
+      <div class="preview-tabs" id="previewTabs"></div>
+      <div class="table-wrap scrollable" id="previewTable"></div>
+    </div>
+    <div style="margin-top:20px; text-align:right" id="step1Actions" style="display:none">
+      <button class="btn btn-primary" onclick="goStep(2)">下一步：审核编辑 →</button>
+    </div>
+  </div>
+
+  <!-- Step 2: Review & Edit -->
+  <div class="step-panel" id="step2">
+    <div class="toolbar">
+      <div class="search-wrap">
+        <input type="text" class="search-box" id="searchInput" placeholder="搜索名称..." oninput="renderMainTable()">
+      </div>
+      <select class="dept-filter" id="deptFilter" onchange="renderMainTable()">
+        <option value="">全部部门</option>
+      </select>
+      <div class="spacer"></div>
+      <span class="count-badge" id="countBadge">0 项</span>
+      <button class="btn btn-sm" onclick="selectAll()" title="全选">全选</button>
+      <button class="btn btn-sm" onclick="deselectAll()">取消全选</button>
+      <button class="btn btn-sm btn-primary" onclick="mergeSelected()">汇总选中</button>
+      <button class="btn btn-sm btn-danger" onclick="deleteSelected()">删除选中</button>
+    </div>
+    <div class="table-wrap scrollable" id="mainTableWrap">
+      <table id="mainTable">
+        <thead>
+          <tr>
+            <th style="width:36px"><div class="chk" id="selectAllChk" onclick="toggleSelectAll()">✓</div></th>
+            <th style="width:50px">京东</th>
+            <th style="width:50px">南北</th>
+            <th class="sortable" onclick="sortBy('index')" style="width:50px">序号</th>
+            <th class="sortable" onclick="sortBy('dept')">部门</th>
+            <th class="sortable" onclick="sortBy('name')">名称</th>
+            <th>规格</th>
+            <th style="width:70px">数量</th>
+            <th style="width:60px">单位</th>
+            <th>备注</th>
+            <th style="width:90px">单价</th>
+            <th style="width:90px">金额</th>
+          </tr>
+        </thead>
+        <tbody id="mainTbody"></tbody>
+      </table>
+    </div>
+    <div style="margin-top:16px; display:flex; gap:10px; justify-content:space-between">
+      <button class="btn" onclick="goStep(1)">← 返回导入</button>
+      <button class="btn btn-primary" onclick="goStep(3)">下一步：导出 →</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Export -->
+  <div class="step-panel" id="step3">
+    <div class="section-title">导出概览</div>
+    <div class="export-grid">
+      <div class="export-card jd">
+        <h3>京东采购单</h3>
+        <div class="sub">已勾选京东的物品</div>
+        <div class="stat" id="jdCount">0</div>
+        <button class="btn btn-jd" onclick="exportFile('jd')">导出京东文件</button>
+      </div>
+      <div class="export-card nb">
+        <h3>南北采购单</h3>
+        <div class="sub">已勾选南北的物品</div>
+        <div class="stat" id="nbCount">0</div>
+        <button class="btn btn-nb" onclick="exportFile('nb')">导出南北文件</button>
+      </div>
+    </div>
+    <div class="export-all-wrap">
+      <span class="unassigned-badge" id="unassignedBadge" style="display:none; margin-right:12px">未分配项</span>
+      <button class="btn btn-primary" onclick="exportFile('all')">一键导出全部</button>
+      <button class="btn" onclick="goStep(2)" style="margin-left:10px">← 返回编辑</button>
+    </div>
+  </div>
+
+  <!-- Keyword Rules Modal -->
+  <div class="modal-overlay" id="rulesModal">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h2>关键词分配规则</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-danger" onclick="clearRules()">清空全部</button>
+          <button class="btn btn-sm" onclick="closeRulesModal()">关闭</button>
+        </div>
+      </div>
+      <p style="font-size:0.82rem; color:var(--text-dim); margin-bottom:14px;">
+        根据物品名称关键词自动分配京东/南北。支持编辑和删除。
+      </p>
+      <div class="rule-list" id="ruleList"></div>
+      <div class="empty-state" id="rulesEmpty" style="display:none">
+        <div class="icon">📋</div>
+        <p>暂无规则，勾选京东/南北后自动记录</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-container" id="toasts"></div>
+</div>
+<script>
+// ===================== STATE =====================
+let departments = {}; // { deptName: [ {序号,名称,规格,数量,单位,备注} ] }
+let allRows = []; // merged working data
+let currentPreview = null;
+let sortCol = null, sortDir = 1;
+let idCounter = 0;
+
+// ===================== STEP NAV =====================
+function goStep(n) {
+  document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.step-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('step' + n).classList.add('active');
+  document.getElementById('stepBtn' + n).classList.add('active');
+  if (n === 2) { buildMergedData(); renderMainTable(); }
+  if (n === 3) { updateExportStats(); }
+}
+
+// ===================== TOAST =====================
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+}
+
+// ===================== FILE IMPORT =====================
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function handleFiles(files) {
+  Array.from(files).forEach(f => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rawName = f.name.replace(/\.(xlsx|xls)$/i, '');
+        const deptName = extractDeptName(rawName);
+        // Parse with header detection
+        const rows = parseSheetRows(ws);
+        if (rows.length === 0) { toast('文件 ' + deptName + ' 无有效数据', 'warning'); return; }
+        departments[deptName] = rows;
+        renderFileChips();
+        renderPreview(deptName);
+        toast(deptName + ': ' + rows.length + ' 条记录');
+      } catch (err) {
+        toast('读取失败: ' + f.name, 'warning');
+        console.error(err);
+      }
+    };
+    reader.readAsArrayBuffer(f);
+  });
+}
+
+function extractDeptName(filename) {
+  // Try to find "XX部" or "XX科" or "XX处" or "XX室" or "XX中心" pattern
+  const patterns = [/[\u4e00-\u9fa5]*?部/, /[\u4e00-\u9fa5]*?科/, /[\u4e00-\u9fa5]*?处/, /[\u4e00-\u9fa5]*?室/, /[\u4e00-\u9fa5]*?中心/];
+  for (const p of patterns) {
+    const m = filename.match(p);
+    if (m && m[0].length >= 2) return m[0];
+  }
+  return filename; // fallback to full name
+}
+
+function parseSheetRows(ws) {
+  // Convert sheet to 2D array to find header row
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  if (!aoa.length) return [];
+  // Find the header row containing '序号' and '名称'
+  let headerIdx = -1;
+  let colMap = {};
+  const targetCols = { '序号': 'index', '名称': 'name', '规格': 'spec', '数量': 'qty', '单位': 'unit', '备注': 'note' };
+  for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+    const row = aoa[i].map(c => String(c).trim());
+    let found = 0;
+    const tempMap = {};
+    row.forEach((cell, ci) => {
+      for (const [cn, en] of Object.entries(targetCols)) {
+        if (cell.includes(cn) && !tempMap[en]) { tempMap[en] = ci; found++; break; }
+      }
+    });
+    if (found >= 2 && tempMap.name !== undefined) {
+      headerIdx = i;
+      colMap = tempMap;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
+    // Fallback: assume first row is header, positional
+    headerIdx = 0;
+    colMap = { index: 0, name: 1, spec: 2, qty: 3, unit: 4, note: 5 };
+  }
+  // Data starts from headerIdx + 1
+  const dataRows = aoa.slice(headerIdx + 1);
+  return dataRows.map(r => ({
+    index: String(r[colMap.index] ?? ''),
+    name: String(r[colMap.name] ?? '').trim(),
+    spec: String(r[colMap.spec] ?? '').trim(),
+    qty: parseFloat(r[colMap.qty]) || 0,
+    unit: String(r[colMap.unit] ?? '').trim(),
+    note: String(r[colMap.note] ?? '').trim()
+  })).filter(r => r.name);
+}
+
+function removeDept(name) {
+  delete departments[name];
+  renderFileChips();
+  if (Object.keys(departments).length === 0) {
+    document.getElementById('previewSection').style.display = 'none';
+  } else {
+    const first = Object.keys(departments)[0];
+    renderPreview(first);
+  }
+}
+
+function renderFileChips() {
+  const el = document.getElementById('fileChips');
+  const names = Object.keys(departments);
+  el.innerHTML = names.map(n =>
+    `<div class="file-chip"><span>${n}</span><span class="count">${departments[n].length}条</span><button class="remove" onclick="removeDept('${n.replace(/'/g,"\\'")}')">×</button></div>`
+  ).join('');
+  document.getElementById('step1Actions').style.display = names.length ? '' : 'none';
+  document.getElementById('previewSection').style.display = names.length ? '' : 'none';
+  // Update preview tabs
+  const tabs = document.getElementById('previewTabs');
+  tabs.innerHTML = names.map(n =>
+    `<button class="preview-tab ${n===currentPreview?'active':''}" onclick="renderPreview('${n.replace(/'/g,"\\'")}');">${n}</button>`
+  ).join('');
+  // Update dept filter
+  const sel = document.getElementById('deptFilter');
+  sel.innerHTML = '<option value="">全部部门</option>' + names.map(n => `<option value="${n}">${n}</option>`).join('');
+}
+
+function renderPreview(deptName) {
+  currentPreview = deptName;
+  const rows = departments[deptName];
+  if (!rows) return;
+  // Update tab active
+  document.querySelectorAll('.preview-tab').forEach(t => t.classList.toggle('active', t.textContent === deptName));
+  const el = document.getElementById('previewTable');
+  let html = '<table><thead><tr><th>序号</th><th>名称</th><th>规格</th><th>数量</th><th>单位</th><th>备注</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    html += `<tr><td>${r.index}</td><td>${r.name}</td><td>${r.spec}</td><td>${r.qty}</td><td>${r.unit}</td><td>${r.note}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+// ===================== MERGED DATA =====================
+function buildMergedData() {
+  // Only rebuild if departments changed
+  const existingDepts = new Set(allRows.map(r => r.dept));
+  const currentDepts = new Set(Object.keys(departments));
+  // Add new depts
+  for (const [dept, rows] of Object.entries(departments)) {
+    if (!existingDepts.has(dept)) {
+      rows.forEach(r => {
+        const combinedSpec = (r.spec + (r.note ? ' ' + r.note : '')).trim();
+        const row = {
+          id: ++idCounter,
+          dept: dept,
+          depts: [dept],
+          deptQties: [{ dept: dept, qty: r.qty }],
+          name: r.name,
+          spec: combinedSpec,
+          qty: r.qty,
+          unit: r.unit,
+          note: r.note,
+          price: '',
+          amount: '',
+          jd: false,
+          nb: false,
+          selected: false,
+          hidden: false
+        };
+        applyKeywordRule(row);
+        allRows.push(row);
+      });
+    }
+  }
+  // Remove deleted depts
+  allRows = allRows.filter(r => r.depts.some(d => currentDepts.has(d)));
+}
+
+// ===================== KEYWORD RULES =====================
+function getRules() {
+  try { return JSON.parse(localStorage.getItem('supplyRules') || '{}'); } catch { return {}; }
+}
+function saveRules(rules) { localStorage.setItem('supplyRules', JSON.stringify(rules)); }
+
+function applyKeywordRule(row) {
+  const rules = getRules();
+  for (const [keyword, channel] of Object.entries(rules)) {
+    if (row.name.includes(keyword)) {
+      row.jd = channel === 'jd';
+      row.nb = channel === 'nb';
+      return;
+    }
+  }
+}
+
+function recordRule(name, channel) {
+  const rules = getRules();
+  // Use the full name as keyword (user can edit in modal)
+  rules[name] = channel;
+  saveRules(rules);
+}
+
+function openRulesModal() {
+  document.getElementById('rulesModal').classList.add('open');
+  renderRules();
+}
+function closeRulesModal() { document.getElementById('rulesModal').classList.remove('open'); }
+function clearRules() { localStorage.removeItem('supplyRules'); renderRules(); toast('已清空全部规则'); }
+
+function renderRules() {
+  const rules = getRules();
+  const entries = Object.entries(rules);
+  const list = document.getElementById('ruleList');
+  const empty = document.getElementById('rulesEmpty');
+  if (!entries.length) { list.innerHTML = ''; empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  list.innerHTML = entries.map(([kw, ch]) =>
+    `<div class="rule-item">
+      <span class="keyword">${kw}</span>
+      <span class="channel ${ch}">${ch === 'jd' ? '京东' : '南北'}</span>
+      <button class="btn btn-sm btn-danger" onclick="deleteRule('${kw.replace(/'/g,"\\'")}')">删除</button>
+    </div>`
+  ).join('');
+}
+function deleteRule(kw) {
+  const rules = getRules();
+  delete rules[kw];
+  saveRules(rules);
+  renderRules();
+}
+
+// ===================== MAIN TABLE =====================
+function getFilteredRows() {
+  const search = document.getElementById('searchInput').value.trim().toLowerCase();
+  const dept = document.getElementById('deptFilter').value;
+  return allRows.filter(r => {
+    if (r.hidden) return false;
+    if (search && !r.name.toLowerCase().includes(search) && !r.spec.toLowerCase().includes(search)) return false;
+    if (dept && !r.depts.includes(dept)) return false;
+    return true;
+  });
+}
+
+function renderMainTable() {
+  const rows = getFilteredRows();
+  if (sortCol) {
+    rows.sort((a, b) => {
+      let va = a[sortCol], vb = b[sortCol];
+      if (sortCol === 'qty') return (va - vb) * sortDir;
+      return String(va).localeCompare(String(vb), 'zh') * sortDir;
+    });
+  }
+  const tbody = document.getElementById('mainTbody');
+  tbody.innerHTML = rows.map(r => {
+    const deptsHtml = (r.deptQties || [{ dept: r.depts[0], qty: r.qty }])
+      .map(dq => `<span class="dept-tag">${dq.dept}${r.deptQties && r.deptQties.length > 1 ? dq.qty : ''}</span>`).join('');
+    return `<tr class="${r.selected ? 'selected' : ''}" data-id="${r.id}">
+      <td><div class="chk-wrap"><div class="chk ${r.selected?'checked':''}" onclick="toggleSelect(${r.id})">✓</div></div></td>
+      <td><div class="chk-wrap"><div class="chk ${r.jd?'checked-jd':''}" onclick="toggleJD(${r.id})">✓</div></div></td>
+      <td><div class="chk-wrap"><div class="chk ${r.nb?'checked-nb':''}" onclick="toggleNB(${r.id})">✓</div></div></td>
+      <td style="font-family:var(--mono);color:var(--text-dim)">${r.id}</td>
+      <td>${deptsHtml}</td>
+      <td style="font-weight:500">${esc(r.name)}</td>
+      <td>${esc(r.spec)}</td>
+      <td><input class="cell-input" type="number" value="${r.qty}" onchange="updateField(${r.id},'qty',this.value)" min="0"></td>
+      <td>${esc(r.unit)}</td>
+      <td style="color:var(--text-dim);font-size:0.78rem">${esc(r.note)}</td>
+      <td><input class="cell-input" type="number" step="0.01" value="${r.price}" onchange="updateField(${r.id},'price',this.value)" placeholder="0.00"></td>
+      <td><input class="cell-input" type="number" step="0.01" value="${r.amount}" onchange="updateField(${r.id},'amount',this.value)" placeholder="0.00"></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('countBadge').textContent = rows.length + ' / ' + allRows.filter(r=>!r.hidden).length + ' 项';
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function updateField(id, field, val) {
+  const r = allRows.find(r => r.id === id);
+  if (!r) return;
+  r[field] = field === 'qty' ? (parseFloat(val) || 0) : val;
+}
+
+function toggleSelect(id) {
+  const r = allRows.find(r => r.id === id);
+  if (r) { r.selected = !r.selected; renderMainTable(); }
+}
+function toggleSelectAll() {
+  const visible = getFilteredRows();
+  const allSelected = visible.every(r => r.selected);
+  visible.forEach(r => r.selected = !allSelected);
+  renderMainTable();
+}
+function selectAll() { getFilteredRows().forEach(r => r.selected = true); renderMainTable(); }
+function deselectAll() { allRows.forEach(r => r.selected = false); renderMainTable(); }
+
+function toggleJD(id) {
+  const r = allRows.find(r => r.id === id);
+  if (!r) return;
+  r.jd = !r.jd;
+  if (r.jd) r.nb = false;
+  if (r.jd) recordRule(r.name, 'jd');
+  else { const rules = getRules(); if (rules[r.name] === 'jd') { delete rules[r.name]; saveRules(rules); } }
+  renderMainTable();
+}
+function toggleNB(id) {
+  const r = allRows.find(r => r.id === id);
+  if (!r) return;
+  r.nb = !r.nb;
+  if (r.nb) r.jd = false;
+  if (r.nb) recordRule(r.name, 'nb');
+  else { const rules = getRules(); if (rules[r.name] === 'nb') { delete rules[r.name]; saveRules(rules); } }
+  renderMainTable();
+}
+
+function sortBy(col) {
+  if (sortCol === col) sortDir *= -1;
+  else { sortCol = col; sortDir = 1; }
+  renderMainTable();
+}
+
+// ===================== MERGE / DELETE =====================
+function mergeSelected() {
+  const sel = allRows.filter(r => r.selected && !r.hidden);
+  if (sel.length < 2) { toast('请至少选择2项进行汇总', 'warning'); return; }
+  // Keep first, merge others into it
+  const keep = sel[0];
+  const totalQty = sel.reduce((s, r) => s + r.qty, 0);
+  const allDeptQties = sel.flatMap(r => r.deptQties || [{ dept: r.depts[0], qty: r.qty }]);
+  // Aggregate by dept
+  const deptMap = {};
+  allDeptQties.forEach(dq => {
+    deptMap[dq.dept] = (deptMap[dq.dept] || 0) + dq.qty;
+  });
+  keep.deptQties = Object.entries(deptMap).map(([dept, qty]) => ({ dept, qty }));
+  keep.depts = Object.keys(deptMap);
+  keep.qty = totalQty;
+  keep.selected = false;
+  // Hide merged rows
+  sel.slice(1).forEach(r => { r.hidden = true; r.selected = false; });
+  renderMainTable();
+  toast('已汇总 ' + sel.length + ' 项，合计数量: ' + totalQty);
+}
+
+function deleteSelected() {
+  const sel = allRows.filter(r => r.selected && !r.hidden);
+  if (!sel.length) return;
+  sel.forEach(r => r.hidden = true);
+  renderMainTable();
+  toast('已删除 ' + sel.length + ' 项');
+}
+
+// ===================== EXPORT =====================
+function updateExportStats() {
+  const active = allRows.filter(r => !r.hidden);
+  const jdRows = active.filter(r => r.jd);
+  const nbRows = active.filter(r => r.nb);
+  const unassigned = active.filter(r => !r.jd && !r.nb);
+  document.getElementById('jdCount').textContent = jdRows.length + ' 项';
+  document.getElementById('nbCount').textContent = nbRows.length + ' 项';
+  const badge = document.getElementById('unassignedBadge');
+  if (unassigned.length) {
+    badge.style.display = '';
+    badge.textContent = unassigned.length + ' 项未分配';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function exportFile(type) {
+  const active = allRows.filter(r => !r.hidden);
+  if (type === 'jd' || type === 'all') {
+    const rows = active.filter(r => r.jd);
+    if (rows.length) downloadExcel(rows, '京东采购单.xlsx');
+    else if (type === 'jd') toast('没有京东项', 'warning');
+  }
+  if (type === 'nb' || type === 'all') {
+    const rows = active.filter(r => r.nb);
+    if (rows.length) downloadExcel(rows, '南北采购单.xlsx');
+    else if (type === 'nb') toast('没有南北项', 'warning');
+  }
+  if (type === 'all') toast('导出完成');
+}
+
+function downloadExcel(rows, filename) {
+  // Determine title based on filename
+  const title = filename.includes('京东') ? '京东采购' : '南北采购';
+  const headers = ['序号', '名称', '规格', '数量', '单位', '备注', '单价', '金额'];
+  const colCount = headers.length;
+
+  // Build AOA: row 0 = title, row 1 = headers, row 2+ = data
+  const aoa = [];
+  // Title row - only first cell has text, rest empty (will be merged)
+  const titleRow = new Array(colCount).fill('');
+  titleRow[0] = title;
+  aoa.push(titleRow);
+  // Header row
+  aoa.push(headers);
+  // Data rows
+  rows.forEach((r, i) => {
+    const deptInfo = (r.deptQties || [{ dept: r.depts[0], qty: r.qty }])
+      .map(dq => dq.dept + dq.qty).join('、');
+    aoa.push([
+      i + 1, r.name, r.spec, r.qty, r.unit, deptInfo, r.price || '', r.amount || ''
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Merge first row across all columns: A1:H1
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
+
+  // Style title cell: center alignment, bold
+  if (ws['A1']) {
+    ws['A1'].s = {
+      alignment: { horizontal: 'center', vertical: 'center' },
+      font: { bold: true, sz: 14, color: { rgb: 'FF0000' } }
+    };
+  }
+
+  // Set column widths
+  ws['!cols'] = [
+    {wch:6},{wch:20},{wch:30},{wch:8},{wch:6},{wch:20},{wch:10},{wch:10}
+  ];
+  // Set row height for title
+  ws['!rows'] = [{ hpt: 28 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '采购清单');
+  XLSX.writeFile(wb, filename);
+}
+
+// ===================== INIT =====================
+document.addEventListener('DOMContentLoaded', () => {
+  renderFileChips();
+});
+</script>
+</body>
+</html>
